@@ -1564,10 +1564,27 @@
   .wall-tile.is-wall-focus .wall-jacket {
     animation: wallJacketPulse 1.4s cubic-bezier(0.25, 0.8, 0.3, 1) 1;
   }
-  /* 리스트에서 눌러 들어온 그 재킷: 커버월에 머무는 동안 골드 링으로 표시하고, 다시 누르면 목록으로 */
-  .wall-tile.is-wall-return .wall-jacket {
+  /* 리스트에서 눌러 들어온 그 재킷: 커버월에 머무는 동안 골드 링으로 표시 (누르면 홈 목록에서 그 앨범으로) */
+  .wall-tile.is-wall-entered .wall-jacket {
     outline: 2px solid rgba(245, 211, 156, 0.92);
     outline-offset: 3px;
+  }
+  /* 커버월에서 앨범을 눌러 홈 목록으로 찾아갔을 때 그 카드에 닿는 골드 하이라이트 펄스 */
+  .lp-card.is-album-jump { position: relative; }
+  .lp-card.is-album-jump::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: 0 0 0 3px rgba(245, 211, 156, 0.95), 0 0 28px 8px rgba(244, 192, 96, 0.6);
+    animation: albumJumpGlow 1.6s cubic-bezier(0.25, 0.8, 0.3, 1) 1 forwards;
+  }
+  @keyframes albumJumpGlow {
+    0% { opacity: 0; }
+    18% { opacity: 1; }
+    55% { opacity: 0.78; }
+    100% { opacity: 0; }
   }
   .wall-tile.is-empty .wall-jacket {
     display: flex;
@@ -1667,6 +1684,7 @@
         0 0 0 3px rgba(252, 227, 170, 0.95),
         0 0 26px 6px rgba(244, 192, 96, 0.6);
     }
+    .lp-card.is-album-jump::after { animation: none; opacity: 1; }
   }
   .wish-compare {
     display: grid;
@@ -3054,7 +3072,7 @@
   var wallOpen = false;
   var lastFiltered = [];
   var wallScrollY = 0;
-  var wallFocusId = null; // 리스트에서 커버를 눌러 커버월로 들어온 앨범 id — 그 커버를 다시 누르면 목록으로 돌아간다
+  var wallFocusId = null; // 리스트에서 커버를 눌러 커버월로 들어온 앨범 id — 커버월에 머무는 동안 골드 링으로 강조
   var lastTabCounts = { all: 0, lp: 0, cd: 0, wish: 0 };
   var wallMenuOpen = false;
   var WALL_FMT_LABELS = { all: '전체', lp: 'LP', cd: 'CD', wish: 'Wish' };
@@ -3584,6 +3602,18 @@
     return null;
   }
 
+  function itemHayText(it) {
+    var fmt = it.format === 'cd' ? 'cd' : 'lp';
+    var styleText = Array.isArray(it.style) ? it.style.join(' ') : (it.style || '');
+    return ((it.artist || '') + ' ' + (it.title || '') + ' ' + (it.year || '') + ' ' + (it.pressYear || '') + ' ' + (it.press || '') + ' ' + (it.note || '') + ' ' + (it.shop || '') + ' ' + (it.genre || '') + ' ' + styleText + ' ' + fmt + ' ' + itemSearchAliasText(it)).toLowerCase();
+  }
+
+  function itemMatchesSearch(it, q, qn) {
+    if (!q) return true;
+    var hay = itemHayText(it);
+    return hay.indexOf(q) >= 0 || (!!qn && normSearch(hay).indexOf(qn) >= 0);
+  }
+
   function render() {
     var items = loadAll();
     items.forEach(function (it, idx) { it.__idx = idx; });
@@ -3628,11 +3658,7 @@
         if (st !== 'owned' || fmt !== activeFormat) return false;
       }
       if (activeGenre !== 'all' && (it.genre || '') !== activeGenre) return false;
-      if (q) {
-        var styleText = Array.isArray(it.style) ? it.style.join(' ') : (it.style || '');
-        var hay = ((it.artist || '') + ' ' + (it.title || '') + ' ' + (it.year || '') + ' ' + (it.pressYear || '') + ' ' + (it.press || '') + ' ' + (it.note || '') + ' ' + (it.shop || '') + ' ' + (it.genre || '') + ' ' + styleText + ' ' + fmt + ' ' + itemSearchAliasText(it)).toLowerCase();
-        if (hay.indexOf(q) < 0 && (!qn || normSearch(hay).indexOf(qn) < 0)) return false;
-      }
+      if (q && !itemMatchesSearch(it, q, qn)) return false;
       return true;
     });
     var pressMatchCount = scoped.filter(isFirstPress).length;
@@ -3697,6 +3723,7 @@
     filtered.forEach(function (it) {
       var card = document.createElement('article');
       card.className = 'lp-card';
+      card.setAttribute('data-id', it.id || '');
 
       var head = document.createElement('div');
       head.className = 'lp-head';
@@ -4016,12 +4043,8 @@
     tile.className = 'wall-tile';
     tile.setAttribute('data-id', it.id || '');
     var name = ((it.artist || '') + ' – ' + (it.title || '')).replace(/^\s*[–-]\s*|\s*[–-]\s*$/g, '');
-    var isReturnTile = !!(wallFocusId && it.id && it.id === wallFocusId);
-    if (isReturnTile) {
-      tile.classList.add('is-wall-return');
-      name += ' — 다시 누르면 목록으로 돌아가기';
-    }
-    tile.setAttribute('aria-label', name);
+    if (wallFocusId && it.id && it.id === wallFocusId) tile.classList.add('is-wall-entered');
+    tile.setAttribute('aria-label', name + ' — 누르면 홈 목록에서 이 앨범 보기');
     var jacket = document.createElement('span');
     jacket.className = 'wall-jacket';
     if (it.cover && SPRITE_MAP[it.id]) {
@@ -4043,9 +4066,8 @@
     }
     tile.appendChild(jacket);
     tile.addEventListener('click', function () {
-      // 리스트에서 눌러 들어온 그 커버를 커버월에서 다시 누르면 뒤로(목록으로)
-      if (isReturnTile && wallFocusId === it.id) { closeWall(); return; }
-      openSheet(it);
+      // 커버월의 어떤 커버를 눌러도 뒤로 가지 않고 홈 목록에서 그 앨범 카드로 바로 이동
+      jumpToAlbumFromWall(it.id);
     });
     return tile;
   }
@@ -4163,7 +4185,7 @@
     }
   }
 
-  function closeWall() {
+  function closeWall(opts) {
     if (!wallOpen) return;
     closeWallMenu();
     wallOpen = false;
@@ -4174,10 +4196,85 @@
     document.querySelectorAll('#viewToggle .view-btn').forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-view') === 'list' ? 'true' : 'false');
     });
+    if (opts && opts.noRestore) return;
     var restoreY = wallScrollY;
     window.scrollTo(0, restoreY);
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(function () { window.scrollTo(0, restoreY); });
+    }
+  }
+
+  var albumJumpFlashTimer = null;
+
+  // 커버월에서 앨범을 누르면: 커버월을 닫고(이전 스크롤 복원 없이) 홈 목록에서 카드가 보이도록 필요한 필터만 풀고 그 카드로 부드럽게 이동 + 골드 펄스
+  function jumpToAlbumFromWall(id) {
+    if (!id) return;
+    if (wallOpen) closeWall({ noRestore: true });
+    var items = loadAll();
+    var target = null;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].id === id) { target = items[i]; break; }
+    }
+    if (!target) return;
+    var fmt = target.format === 'cd' ? 'cd' : 'lp';
+    var st = target.status === 'owned' ? 'owned' : 'wish';
+    var changed = false;
+    if (activeFormat === 'wish') {
+      if (st !== 'wish') { activeFormat = 'all'; changed = true; }
+    } else if (activeFormat !== 'all') {
+      if (st !== 'owned' || fmt !== activeFormat) { activeFormat = 'all'; changed = true; }
+    }
+    if (activeGenre !== 'all' && (target.genre || '') !== activeGenre) { activeGenre = 'all'; changed = true; }
+    if (pressOnly && !isFirstPress(target)) { pressOnly = false; changed = true; }
+    if (reviewOnly && !ALBUM_REVIEWS[target.id]) { reviewOnly = false; changed = true; }
+    var q = searchQuery.trim().toLowerCase();
+    if (q && !itemMatchesSearch(target, q, normSearch(q))) { searchQuery = ''; changed = true; }
+    if (changed) {
+      document.querySelectorAll('#formatSeg .hero-tab').forEach(function (x) {
+        x.setAttribute('aria-pressed', x.getAttribute('data-fmt') === activeFormat ? 'true' : 'false');
+      });
+      syncMainControls();
+      render();
+    }
+    var run = function () {
+      var cards = document.querySelectorAll('#lpList .lp-card');
+      var card = null;
+      for (var k = 0; k < cards.length; k++) {
+        if (cards[k].getAttribute('data-id') === id) { card = cards[k]; break; }
+      }
+      if (!card) return;
+      var reduceMotion = (typeof window.matchMedia === 'function') && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var supportsSmoothScroll = false;
+      try { supportsSmoothScroll = ('scrollBehavior' in document.documentElement.style); } catch (err) { supportsSmoothScroll = false; }
+      if (supportsSmoothScroll && typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+      } else {
+        var rect = card.getBoundingClientRect();
+        var absTop = rect.top + (window.scrollY || window.pageYOffset || 0);
+        var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        var maxY = Math.max(0, document.documentElement.scrollHeight - vh);
+        var targetY = Math.min(maxY, Math.max(0, Math.round(absTop - Math.max(12, (vh - rect.height) / 2))));
+        if (!reduceMotion) {
+          try { window.scrollTo({ top: targetY, left: 0, behavior: 'smooth' }); }
+          catch (err2) { window.scrollTo(0, targetY); }
+        } else {
+          window.scrollTo(0, targetY);
+        }
+      }
+      if (albumJumpFlashTimer) clearTimeout(albumJumpFlashTimer);
+      var prev = document.querySelectorAll('#lpList .lp-card.is-album-jump');
+      for (var p = 0; p < prev.length; p++) prev[p].classList.remove('is-album-jump');
+      void card.offsetWidth;
+      card.classList.add('is-album-jump');
+      albumJumpFlashTimer = setTimeout(function () {
+        card.classList.remove('is-album-jump');
+        albumJumpFlashTimer = null;
+      }, 1700);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () { requestAnimationFrame(run); });
+    } else {
+      setTimeout(run, 0);
     }
   }
 

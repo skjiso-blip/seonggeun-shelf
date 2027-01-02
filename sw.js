@@ -1,4 +1,4 @@
-const CACHE = 'seonggeun-shelf-v3';
+const CACHE = 'seonggeun-shelf-v4';
 const CORE = [
   './', './index.html', './reviews.js', './gear.js',
   './covers_sheet_0.jpg', './covers_sheet_1.jpg', './covers_sheet_2.jpg',
