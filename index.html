@@ -1564,6 +1564,11 @@
   .wall-tile.is-wall-focus .wall-jacket {
     animation: wallJacketPulse 1.4s cubic-bezier(0.25, 0.8, 0.3, 1) 1;
   }
+  /* 리스트에서 눌러 들어온 그 재킷: 커버월에 머무는 동안 골드 링으로 표시하고, 다시 누르면 목록으로 */
+  .wall-tile.is-wall-return .wall-jacket {
+    outline: 2px solid rgba(245, 211, 156, 0.92);
+    outline-offset: 3px;
+  }
   .wall-tile.is-empty .wall-jacket {
     display: flex;
     align-items: center;
@@ -1725,6 +1730,7 @@
     flex-shrink: 0;
     box-shadow: 0 2px 8px rgba(0,0,0,0.18);
   }
+  .sheet-play-thumb[role="button"] { cursor: pointer; }
   .sheet-play-meta {
     min-width: 0;
     flex: 1;
@@ -3048,6 +3054,7 @@
   var wallOpen = false;
   var lastFiltered = [];
   var wallScrollY = 0;
+  var wallFocusId = null; // 리스트에서 커버를 눌러 커버월로 들어온 앨범 id — 그 커버를 다시 누르면 목록으로 돌아간다
   var lastTabCounts = { all: 0, lp: 0, cd: 0, wish: 0 };
   var wallMenuOpen = false;
   var WALL_FMT_LABELS = { all: '전체', lp: 'LP', cd: 'CD', wish: 'Wish' };
@@ -4009,6 +4016,11 @@
     tile.className = 'wall-tile';
     tile.setAttribute('data-id', it.id || '');
     var name = ((it.artist || '') + ' – ' + (it.title || '')).replace(/^\s*[–-]\s*|\s*[–-]\s*$/g, '');
+    var isReturnTile = !!(wallFocusId && it.id && it.id === wallFocusId);
+    if (isReturnTile) {
+      tile.classList.add('is-wall-return');
+      name += ' — 다시 누르면 목록으로 돌아가기';
+    }
     tile.setAttribute('aria-label', name);
     var jacket = document.createElement('span');
     jacket.className = 'wall-jacket';
@@ -4030,7 +4042,11 @@
       jacket.textContent = it.format === 'cd' ? 'CD' : 'LP';
     }
     tile.appendChild(jacket);
-    tile.addEventListener('click', function () { openSheet(it); });
+    tile.addEventListener('click', function () {
+      // 리스트에서 눌러 들어온 그 커버를 커버월에서 다시 누르면 뒤로(목록으로)
+      if (isReturnTile && wallFocusId === it.id) { closeWall(); return; }
+      openSheet(it);
+    });
     return tile;
   }
 
@@ -4124,6 +4140,7 @@
 
   function openWall(focusId) {
     wallOpen = true;
+    wallFocusId = focusId || null;
     closeWallMenu();
     wallScrollY = window.scrollY || window.pageYOffset || 0;
     document.documentElement.classList.add('wall-open');
@@ -4150,6 +4167,7 @@
     if (!wallOpen) return;
     closeWallMenu();
     wallOpen = false;
+    wallFocusId = null;
     var wall = document.getElementById('coverWall');
     if (wall) wall.classList.remove('open');
     document.documentElement.classList.remove('wall-open');
@@ -4289,6 +4307,7 @@
       srBtn.textContent = '평론';
       srBtn.addEventListener('click', function () { openReviewSheet(item); });
       spBtns.appendChild(srBtn);
+      if (spThumb) spThumb.setAttribute('aria-label', (item.title || '앨범') + ' 커버 — 다시 누르면 닫기');
       spRow.classList.add('open');
     }
     var stRow = document.getElementById('sheetStyleRow');
@@ -4342,6 +4361,17 @@
 
     // 편집 기능 없음 — 공개 아카이브 (잠금 해제 버튼은 아래에서 연결)
   document.getElementById('sheetCloseBtn').addEventListener('click', closeSheet);
+  (function () {
+    // 시트 안 앨범 커버를 다시 누르면 시트를 닫고 뒤로
+    var th = document.getElementById('sheetPlayThumb');
+    if (!th) return;
+    th.setAttribute('role', 'button');
+    th.setAttribute('tabindex', '0');
+    th.addEventListener('click', function (ev) { ev.stopPropagation(); closeSheet(); });
+    th.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') { ev.preventDefault(); closeSheet(); }
+    });
+  })();
   document.getElementById('reviewCloseBtn').addEventListener('click', closeReviewSheet);
   var reviewGearBtn = document.getElementById('reviewGearBtn');
   if (reviewGearBtn) reviewGearBtn.addEventListener('click', function () {
