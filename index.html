@@ -4999,7 +4999,8 @@
     });
   }
   function decryptPrivateWithKey(key, meta) {
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(meta.iv) }, key, b64ToBytes(meta.ciphertext)).then(function (buf) {
+    var aad = new TextEncoder().encode('shelf-private-v1');
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(meta.iv), additionalData: aad }, key, b64ToBytes(meta.ciphertext)).then(function (buf) {
       return JSON.parse(new TextDecoder().decode(buf));
     });
   }
